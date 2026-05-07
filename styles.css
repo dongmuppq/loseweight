@@ -52,13 +52,18 @@ button {
   grid-template-columns: minmax(0, 1fr) 320px;
   gap: 24px;
   align-items: stretch;
-  min-height: 250px;
-  padding: 30px;
+  min-height: 220px;
+  padding: 28px;
   border: 1px solid rgba(222, 216, 203, 0.85);
   border-radius: 8px;
   background: rgba(255, 253, 248, 0.86);
   box-shadow: var(--shadow);
   overflow: hidden;
+}
+
+.title-wrap {
+  display: flex;
+  align-items: center;
 }
 
 .eyebrow {
@@ -78,10 +83,25 @@ p {
 }
 
 h1 {
-  margin-bottom: 14px;
-  font-size: clamp(2.45rem, 7vw, 5.4rem);
-  line-height: 0.98;
+  position: relative;
+  display: inline-block;
+  margin-bottom: 0;
+  padding-bottom: 16px;
+  font-size: clamp(2.55rem, 7vw, 5.8rem);
+  line-height: 1;
+  font-weight: 950;
   letter-spacing: 0;
+}
+
+h1::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  bottom: 0;
+  width: min(58%, 260px);
+  height: 8px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--green), var(--yellow), var(--coral));
 }
 
 h2 {
@@ -93,14 +113,6 @@ h2 {
 h3 {
   margin-bottom: 8px;
   font-size: 1rem;
-}
-
-.summary {
-  max-width: 720px;
-  margin-bottom: 0;
-  color: var(--muted);
-  font-size: 1.05rem;
-  line-height: 1.72;
 }
 
 .hero-board {
@@ -183,7 +195,6 @@ h3 {
 }
 
 .stats span,
-.toolbar label span,
 .record-grid span,
 .note-label span {
   color: var(--muted);
@@ -195,11 +206,56 @@ h3 {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  align-items: flex-end;
+  align-items: center;
+  justify-content: flex-end;
   margin-bottom: 18px;
 }
 
-.toolbar label,
+.account-status {
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 253, 248, 0.8);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.86rem;
+  font-weight: 900;
+}
+
+.sync-config,
+.auth-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(180px, 1fr) auto auto auto;
+  gap: 10px;
+  align-items: end;
+}
+
+.auth-row {
+  grid-template-columns: minmax(180px, 1fr) minmax(160px, 0.8fr) auto auto auto auto;
+}
+
+.sync-config label,
+.auth-row label {
+  display: grid;
+  gap: 6px;
+}
+
+.sync-config span,
+.auth-row span {
+  color: var(--muted);
+  font-size: 0.86rem;
+  font-weight: 800;
+}
+
+.sync-status {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
 .record-grid label,
 .note-label {
   display: grid;
@@ -251,6 +307,16 @@ textarea {
   border-color: var(--green);
   background: var(--green);
   color: #fff;
+}
+
+.danger-button {
+  min-height: 42px;
+  padding: 0 16px;
+  border: 1px solid #d7b5ad;
+  border-radius: 8px;
+  background: #fff8f6;
+  color: #9b3d30;
+  font-weight: 900;
 }
 
 .ghost-button {
@@ -561,8 +627,10 @@ dialog::backdrop {
   margin: 0;
 }
 
-#exportText {
-  min-height: 360px;
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
 }
 
 @media (max-width: 920px) {
@@ -594,12 +662,9 @@ dialog::backdrop {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .toolbar label {
-    width: 100%;
-  }
-
-  .toolbar input {
-    width: 100%;
+  .sync-config,
+  .auth-row {
+    grid-template-columns: 1fr;
   }
 
   .calendar-grid,

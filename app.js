@@ -1,5 +1,11 @@
 const PLAN_DAYS = 28;
 const STORAGE_KEY = "fatLossCheckin.v2";
+const SUPABASE_CONFIG_KEY = "fatLossCheckin.supabaseConfig.v1";
+const SUPABASE_CDN = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+const PLAN_TABLE = "plans";
+const PHOTO_BUCKET = "diet-photos";
+const DEPLOYED_SUPABASE_CONFIG =
+  typeof window !== "undefined" ? window.FAT_LOSS_SUPABASE || {} : {};
 
 const trainingCycle = [
   {
@@ -69,7 +75,6 @@ const fixedTasks = [
 ];
 
 const calendarGrid = document.querySelector("#calendarGrid");
-const startDateInput = document.querySelector("#startDate");
 const selectedDateInput = document.querySelector("#selectedDate");
 const dayLabel = document.querySelector("#dayLabel");
 const selectedTitle = document.querySelector("#selectedTitle");
@@ -79,8 +84,10 @@ const overallRate = document.querySelector("#overallRate");
 const todayRate = document.querySelector("#todayRate");
 const completeDays = document.querySelector("#completeDays");
 const photoDays = document.querySelector("#photoDays");
-const exportDialog = document.querySelector("#exportDialog");
-const exportText = document.querySelector("#exportText");
+const accountDialog = document.querySelector("#accountDialog");
+const accountDialogTitle = document.querySelector("#accountDialogTitle");
+const accountButton = document.querySelector("#accountButton");
+const accountStatus = document.querySelector("#accountStatus");
 const photoInput = document.querySelector("#photoInput");
 const photoPreview = document.querySelector("#photoPreview");
 const removePhoto = document.querySelector("#removePhoto");
@@ -91,9 +98,24 @@ const recordInputs = {
   hunger: document.querySelector("#hungerInput"),
   note: document.querySelector("#noteInput")
 };
+const supabaseUrlInput = document.querySelector("#supabaseUrl");
+const supabaseAnonKeyInput = document.querySelector("#supabaseAnonKey");
+const authEmailInput = document.querySelector("#authEmail");
+const authPasswordInput = document.querySelector("#authPassword");
+const syncStatus = document.querySelector("#syncStatus");
+const loginButton = document.querySelector("#loginButton");
+const registerButton = document.querySelector("#registerButton");
+const logoutButton = document.querySelector("#logoutButton");
+const syncNowButton = document.querySelector("#syncNowButton");
+const saveSupabaseConfigButton = document.querySelector("#saveSupabaseConfig");
+const syncConfigBox = document.querySelector(".sync-config");
 
 let state = loadState();
 let selectedDate = clampDate(todayISO());
+let supabaseClient = null;
+let currentUser = null;
+let syncTimer = null;
+let suppressSync = false;
 
 function loadState() {
   const fallback = { startDate: todayISO(), checks: {}, records: {}, photos: {} };
@@ -108,10 +130,67 @@ function loadState() {
 function saveState() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    scheduleCloudSave();
     return true;
   } catch {
     return false;
   }
+}
+
+function loadSupabaseConfig() {
+  const deployedUrl = normalizeSupabaseUrl(
+    DEPLOYED_SUPABASE_CONFIG.url || DEPLOYED_SUPABASE_CONFIG.supabaseUrl || ""
+  );
+  const deployedAnonKey =
+    DEPLOYED_SUPABASE_CONFIG.anonKey || DEPLOYED_SUPABASE_CONFIG.publishableKey || "";
+  if (deployedUrl && deployedAnonKey && isValidSupabaseUrl(deployedUrl)) {
+    return { url: deployedUrl, anonKey: deployedAnonKey, locked: true };
+  }
+  try {
+    return JSON.parse(localStorage.getItem(SUPABASE_CONFIG_KEY)) || {};
+  } catch {
+    return {};
+  }
+}
+
+function saveSupabaseConfig(config) {
+  localStorage.setItem(SUPABASE_CONFIG_KEY, JSON.stringify(config));
+}
+
+function normalizeSupabaseUrl(value) {
+  const raw = value.trim();
+  if (!raw) return "";
+  try {
+    const url = new URL(raw);
+    const dashboardMatch = url.pathname.match(/\/project\/([a-z0-9-]+)/i);
+    if (url.hostname === "supabase.com" && dashboardMatch) {
+      return `https://${dashboardMatch[1]}.supabase.co`;
+    }
+    return `${url.protocol}//${url.hostname}`;
+  } catch {
+    return raw;
+  }
+}
+
+function isValidSupabaseUrl(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.hostname.endsWith(".supabase.co");
+  } catch {
+    return false;
+  }
+}
+
+function setSyncStatus(message) {
+  syncStatus.textContent = message;
+  if (currentUser) accountStatus.textContent = currentUser.email || "已登录";
+  else if (supabaseClient) accountStatus.textContent = "未登录";
+  else accountStatus.textContent = "本地保存";
+}
+
+function setConfigUiLocked(locked) {
+  syncConfigBox.hidden = locked;
+  accountDialogTitle.textContent = locked ? "账号登录" : "账号同步";
 }
 
 function todayISO() {
@@ -176,7 +255,6 @@ function isComplete(dateValue) {
 
 function renderAll() {
   selectedDate = clampDate(selectedDate);
-  startDateInput.value = state.startDate;
   selectedDateInput.min = state.startDate;
   selectedDateInput.max = addDays(state.startDate, PLAN_DAYS - 1);
   selectedDateInput.value = selectedDate;
@@ -268,7 +346,7 @@ function renderRecord() {
   });
 }
 
-function renderPhoto() {
+async function renderPhoto() {
   const photo = state.photos[selectedDate];
   photoPreview.innerHTML = "";
   if (!photo) {
@@ -276,8 +354,16 @@ function renderPhoto() {
     removePhoto.hidden = true;
     return;
   }
+  photoPreview.textContent = "正在加载照片...";
+  const src = await getPhotoSrc(photo);
+  photoPreview.innerHTML = "";
+  if (!src) {
+    photoPreview.textContent = "登录后可查看云端照片";
+    removePhoto.hidden = false;
+    return;
+  }
   const img = document.createElement("img");
-  img.src = photo;
+  img.src = src;
   img.alt = `${selectedDate} 饮食照片`;
   photoPreview.append(img);
   removePhoto.hidden = false;
@@ -304,6 +390,166 @@ function countPlanPhotos() {
     if (state.photos[addDays(state.startDate, i)]) total += 1;
   }
   return total;
+}
+
+function scheduleCloudSave() {
+  if (suppressSync || !supabaseClient || !currentUser) return;
+  window.clearTimeout(syncTimer);
+  syncTimer = window.setTimeout(() => {
+    savePlanToCloudNow();
+  }, 700);
+}
+
+function normalizeRemoteState(remoteState, startDate) {
+  return {
+    startDate: startDate || remoteState?.startDate || todayISO(),
+    checks: remoteState?.checks || {},
+    records: remoteState?.records || {},
+    photos: remoteState?.photos || {}
+  };
+}
+
+async function savePlanToCloudNow() {
+  if (!supabaseClient || !currentUser) return;
+  setSyncStatus("正在同步...");
+  const payload = {
+    user_id: currentUser.id,
+    start_date: state.startDate,
+    state,
+    updated_at: new Date().toISOString()
+  };
+  const { error } = await supabaseClient
+    .from(PLAN_TABLE)
+    .upsert(payload, { onConflict: "user_id" });
+  if (error) {
+    setSyncStatus(`同步失败：${error.message}`);
+    return;
+  }
+  setSyncStatus(`已同步：${new Date().toLocaleTimeString()}`);
+}
+
+async function loadPlanFromCloud() {
+  if (!supabaseClient || !currentUser) return;
+  setSyncStatus("正在拉取云端计划...");
+  const { data, error } = await supabaseClient
+    .from(PLAN_TABLE)
+    .select("start_date,state,updated_at")
+    .eq("user_id", currentUser.id)
+    .maybeSingle();
+
+  if (error) {
+    setSyncStatus(`拉取失败：${error.message}`);
+    return;
+  }
+
+  if (!data) {
+    await savePlanToCloudNow();
+    return;
+  }
+
+  suppressSync = true;
+  state = normalizeRemoteState(data.state, data.start_date);
+  selectedDate = clampDate(selectedDate);
+  saveState();
+  suppressSync = false;
+  renderAll();
+  setSyncStatus(`已加载云端计划：${data.updated_at ? new Date(data.updated_at).toLocaleString() : "无更新时间"}`);
+}
+
+async function initSupabase() {
+  const config = loadSupabaseConfig();
+  setConfigUiLocked(Boolean(config.locked));
+  supabaseUrlInput.value = config.url || "";
+  supabaseAnonKeyInput.value = config.anonKey || "";
+  if (!config.url || !config.anonKey) {
+    updateAuthUi();
+    setSyncStatus("当前仅本地保存。");
+    return;
+  }
+
+  try {
+    setSyncStatus("正在连接 Supabase...");
+    const { createClient } = await import(SUPABASE_CDN);
+    supabaseClient = createClient(config.url, config.anonKey, {
+      auth: { persistSession: true, autoRefreshToken: true }
+    });
+    const { data, error } = await supabaseClient.auth.getUser();
+    if (error && error.message !== "Auth session missing!") throw error;
+    currentUser = data?.user || null;
+    supabaseClient.auth.onAuthStateChange((_event, session) => {
+      currentUser = session?.user || null;
+      updateAuthUi();
+      if (currentUser) loadPlanFromCloud();
+    });
+    updateAuthUi();
+    if (currentUser) await loadPlanFromCloud();
+    else setSyncStatus(config.locked ? "请登录或注册账号。" : "Supabase 已配置，请登录或注册。");
+  } catch (error) {
+    supabaseClient = null;
+    currentUser = null;
+    updateAuthUi();
+    setSyncStatus(`Supabase 连接失败：${error.message}`);
+  }
+}
+
+function updateAuthUi() {
+  const configured = Boolean(supabaseClient);
+  const signedIn = Boolean(currentUser);
+  loginButton.disabled = !configured || signedIn;
+  registerButton.disabled = !configured || signedIn;
+  logoutButton.disabled = !configured || !signedIn;
+  syncNowButton.disabled = !configured || !signedIn;
+  if (signedIn) authEmailInput.value = currentUser.email || authEmailInput.value;
+  if (signedIn) accountStatus.textContent = currentUser.email || "已登录";
+  else if (configured) accountStatus.textContent = "未登录";
+  else accountStatus.textContent = "本地保存";
+}
+
+async function registerAccount() {
+  if (!supabaseClient) return;
+  const email = authEmailInput.value.trim();
+  const password = authPasswordInput.value;
+  if (!email || !password) {
+    setSyncStatus("请输入邮箱和密码。");
+    return;
+  }
+  setSyncStatus("正在注册...");
+  const { data, error } = await supabaseClient.auth.signUp({ email, password });
+  if (error) {
+    setSyncStatus(`注册失败：${error.message}`);
+    return;
+  }
+  currentUser = data.user || null;
+  updateAuthUi();
+  if (data.session) await loadPlanFromCloud();
+  else setSyncStatus("注册成功，请按 Supabase 邮件设置确认要求完成登录。");
+}
+
+async function loginAccount() {
+  if (!supabaseClient) return;
+  const email = authEmailInput.value.trim();
+  const password = authPasswordInput.value;
+  if (!email || !password) {
+    setSyncStatus("请输入邮箱和密码。");
+    return;
+  }
+  setSyncStatus("正在登录...");
+  const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+  if (error) {
+    setSyncStatus(`登录失败：${error.message}`);
+    return;
+  }
+  currentUser = data.user || null;
+  updateAuthUi();
+  await loadPlanFromCloud();
+}
+
+async function logoutAccount() {
+  if (!supabaseClient) return;
+  await supabaseClient.auth.signOut();
+  currentUser = null;
+  updateAuthUi();
+  setSyncStatus("已退出，当前仅本地保存。");
 }
 
 function saveRecordField(key, value) {
@@ -338,50 +584,65 @@ function compressImage(file) {
   });
 }
 
+function dataUrlToBlob(dataUrl) {
+  const [meta, payload] = dataUrl.split(",");
+  const mime = meta.match(/data:(.*);base64/)?.[1] || "image/jpeg";
+  const binary = atob(payload);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return new Blob([bytes], { type: mime });
+}
+
+async function uploadPhotoToCloud(dataUrl) {
+  if (!supabaseClient || !currentUser) return dataUrl;
+  const blob = dataUrlToBlob(dataUrl);
+  const path = `${currentUser.id}/${selectedDate}-${Date.now()}.jpg`;
+  const { error } = await supabaseClient.storage
+    .from(PHOTO_BUCKET)
+    .upload(path, blob, { contentType: "image/jpeg", upsert: true });
+  if (error) throw error;
+  return { bucket: PHOTO_BUCKET, path };
+}
+
+async function getPhotoSrc(photo) {
+  if (typeof photo === "string" && photo.startsWith("data:")) return photo;
+  const path = typeof photo === "string" ? photo : photo?.path;
+  const bucket = typeof photo === "object" && photo?.bucket ? photo.bucket : PHOTO_BUCKET;
+  if (!path || !supabaseClient) return "";
+  const { data, error } = await supabaseClient.storage.from(bucket).createSignedUrl(path, 3600);
+  if (error) return "";
+  return data.signedUrl;
+}
+
+async function removePhotoFromCloud(photo) {
+  const path = typeof photo === "string" ? "" : photo?.path;
+  const bucket = typeof photo === "object" && photo?.bucket ? photo.bucket : PHOTO_BUCKET;
+  if (!path || !supabaseClient) return;
+  await supabaseClient.storage.from(bucket).remove([path]);
+}
+
 async function handlePhotoUpload(event) {
   const file = event.target.files[0];
   if (!file) return;
   try {
-    state.photos[selectedDate] = await compressImage(file);
+    setSyncStatus(currentUser ? "正在上传照片..." : "照片保存到本地。登录后可同步到云端。");
+    const compressed = await compressImage(file);
+    state.photos[selectedDate] = await uploadPhotoToCloud(compressed);
     if (!saveState()) {
       delete state.photos[selectedDate];
       window.alert("照片保存失败，浏览器本地空间可能不够。可以删除旧照片，或上传截图/压缩图。");
       return;
     }
+    await savePlanToCloudNow();
     renderCalendar();
     renderStats();
     renderPhoto();
-  } catch {
-    window.alert("照片读取失败，请换一张图片。");
+  } catch (error) {
+    window.alert(`照片处理失败：${error.message || "请换一张图片"}`);
+    setSyncStatus("照片上传失败，打卡数据仍保存在本地。");
   } finally {
     photoInput.value = "";
   }
-}
-
-function exportRecords() {
-  const lines = ["28天减脂打卡记录", `开始日期：${state.startDate}`, ""];
-  for (let i = 0; i < PLAN_DAYS; i += 1) {
-    const date = addDays(state.startDate, i);
-    const training = trainingFor(i);
-    const record = state.records[date] || {};
-    lines.push(`Day ${i + 1} ${date}｜${training.label}｜完成 ${countCompleted(date)}/${fixedTasks.length}`);
-    fixedTasks.forEach((task) => {
-      const done = state.checks[checkKey(date, task.id)] ? "完成" : "未完成";
-      lines.push(`- ${task.title}：${done}`);
-    });
-    const recordLine = [
-      record.weight ? `体重 ${record.weight}kg` : "",
-      record.waist ? `腰围 ${record.waist}cm` : "",
-      record.calories ? `热量 ${record.calories}kcal` : "",
-      record.hunger ? `饥饿 ${record.hunger}/5` : "",
-      state.photos[date] ? "有照片" : ""
-    ].filter(Boolean).join("；");
-    if (recordLine) lines.push(`记录：${recordLine}`);
-    if (record.note) lines.push(`备注：${record.note}`);
-    lines.push("");
-  }
-  exportText.value = lines.join("\n");
-  exportDialog.showModal();
 }
 
 function resetAll() {
@@ -392,18 +653,6 @@ function resetAll() {
   saveState();
   renderAll();
 }
-
-startDateInput.addEventListener("change", () => {
-  const confirmed = window.confirm("修改开始日期会保留原记录，但日历对应关系会变化。继续？");
-  if (!confirmed) {
-    startDateInput.value = state.startDate;
-    return;
-  }
-  state.startDate = startDateInput.value || todayISO();
-  selectedDate = clampDate(selectedDate);
-  saveState();
-  renderAll();
-});
 
 selectedDateInput.addEventListener("change", () => {
   selectedDate = clampDate(selectedDateInput.value);
@@ -425,19 +674,49 @@ document.querySelector("#todayButton").addEventListener("click", () => {
   renderAll();
 });
 
-document.querySelector("#exportButton").addEventListener("click", exportRecords);
 document.querySelector("#resetButton").addEventListener("click", resetAll);
+accountButton.addEventListener("click", () => accountDialog.showModal());
 photoInput.addEventListener("change", handlePhotoUpload);
-removePhoto.addEventListener("click", () => {
+removePhoto.addEventListener("click", async () => {
+  const photo = state.photos[selectedDate];
   delete state.photos[selectedDate];
   saveState();
+  await removePhotoFromCloud(photo);
+  await savePlanToCloudNow();
   renderCalendar();
   renderStats();
   renderPhoto();
 });
+
+saveSupabaseConfigButton.addEventListener("click", async () => {
+  const normalizedUrl = normalizeSupabaseUrl(supabaseUrlInput.value);
+  const config = {
+    url: normalizedUrl,
+    anonKey: supabaseAnonKeyInput.value.trim()
+  };
+  if (!config.url || !config.anonKey) {
+    setSyncStatus("请输入 Supabase URL 和 anon key。");
+    return;
+  }
+  if (!isValidSupabaseUrl(config.url)) {
+    setSyncStatus("Supabase URL 应该类似：https://项目ref.supabase.co。不要填写 dashboard 页面地址。");
+    return;
+  }
+  supabaseUrlInput.value = config.url;
+  saveSupabaseConfig(config);
+  supabaseClient = null;
+  currentUser = null;
+  await initSupabase();
+});
+
+loginButton.addEventListener("click", loginAccount);
+registerButton.addEventListener("click", registerAccount);
+logoutButton.addEventListener("click", logoutAccount);
+syncNowButton.addEventListener("click", savePlanToCloudNow);
 
 Object.entries(recordInputs).forEach(([key, input]) => {
   input.addEventListener("input", () => saveRecordField(key, input.value));
 });
 
 renderAll();
+initSupabase();

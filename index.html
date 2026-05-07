@@ -3,16 +3,14 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>28天减脂打卡日历</title>
+    <title>减肥打卡计划</title>
     <link rel="stylesheet" href="styles.css">
   </head>
   <body>
     <main class="app-shell">
       <section class="hero" aria-labelledby="pageTitle">
-        <div>
-          <p class="eyebrow">28天 · 上班族 · 低成本</p>
-          <h1 id="pageTitle">减脂打卡日历</h1>
-          <p class="summary">三餐用中国超市常见食材，训练按每周3天爬坡、2天臀腿核心、2天休息分开。照片、体重、腰围和打卡都保存在本机浏览器。</p>
+        <div class="title-wrap">
+          <h1 id="pageTitle">减肥打卡计划</h1>
         </div>
         <div class="hero-board" aria-hidden="true">
           <span class="sun"></span>
@@ -42,13 +40,9 @@
       </section>
 
       <section class="toolbar" aria-label="计划操作">
-        <label>
-          <span>开始日期</span>
-          <input id="startDate" type="date">
-        </label>
         <button id="todayButton" type="button" class="icon-button" title="回到今天" aria-label="回到今天">◎</button>
-        <button id="exportButton" type="button" class="primary-button">导出记录</button>
-        <button id="resetButton" type="button" class="ghost-button">清空</button>
+        <button id="accountButton" type="button" class="primary-button">账号</button>
+        <span id="accountStatus" class="account-status">本地保存</span>
       </section>
 
       <section class="workspace">
@@ -168,16 +162,45 @@
       </section>
     </main>
 
-    <dialog id="exportDialog">
+    <dialog id="accountDialog">
       <form method="dialog">
         <div class="dialog-title">
-          <h2>导出记录</h2>
+          <h2 id="accountDialogTitle">账号登录</h2>
           <button class="icon-button" value="close" aria-label="关闭" title="关闭">×</button>
         </div>
-        <textarea id="exportText" readonly></textarea>
+        <div class="sync-config">
+          <label>
+            <span>Supabase URL</span>
+            <input id="supabaseUrl" placeholder="https://xxxx.supabase.co">
+          </label>
+          <label>
+            <span>Anon Key</span>
+            <input id="supabaseAnonKey" placeholder="eyJhbGciOi...">
+          </label>
+          <button id="saveSupabaseConfig" type="button" class="ghost-button">保存配置</button>
+        </div>
+        <div class="auth-row">
+          <label>
+            <span>邮箱</span>
+            <input id="authEmail" type="email" autocomplete="email" placeholder="name@example.com">
+          </label>
+          <label>
+            <span>密码</span>
+            <input id="authPassword" type="password" autocomplete="current-password" placeholder="至少6位">
+          </label>
+          <button id="loginButton" type="button" class="primary-button">登录</button>
+          <button id="registerButton" type="button" class="ghost-button">注册</button>
+          <button id="logoutButton" type="button" class="ghost-button">退出</button>
+          <button id="syncNowButton" type="button" class="ghost-button">立即同步</button>
+        </div>
+        <div class="dialog-actions">
+          <button id="resetButton" type="button" class="danger-button">清空本机记录</button>
+        </div>
+        <p id="syncStatus" class="sync-status">未配置 Supabase，当前仅本地保存。</p>
       </form>
     </dialog>
 
+    <script src="config.js"></script>
     <script src="app.js"></script>
   </body>
 </html>
