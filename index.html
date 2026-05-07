@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>28天减脂打卡日历</title>
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <main class="app-shell">
+      <section class="hero" aria-labelledby="pageTitle">
+        <div>
+          <p class="eyebrow">28天 · 上班族 · 低成本</p>
+          <h1 id="pageTitle">减脂打卡日历</h1>
+          <p class="summary">三餐用中国超市常见食材，训练按每周3天爬坡、2天臀腿核心、2天休息分开。照片、体重、腰围和打卡都保存在本机浏览器。</p>
+        </div>
+        <div class="hero-board" aria-hidden="true">
+          <span class="sun"></span>
+          <span class="path"></span>
+          <span class="runner"></span>
+          <span class="bowl"></span>
+        </div>
+      </section>
+
+      <section class="stats" aria-label="进度统计">
+        <article>
+          <strong id="overallRate">0%</strong>
+          <span>总完成率</span>
+        </article>
+        <article>
+          <strong id="todayRate">0/5</strong>
+          <span>今日打卡</span>
+        </article>
+        <article>
+          <strong id="completeDays">0天</strong>
+          <span>完成日</span>
+        </article>
+        <article>
+          <strong id="photoDays">0张</strong>
+          <span>饮食照片</span>
+        </article>
+      </section>
+
+      <section class="toolbar" aria-label="计划操作">
+        <label>
+          <span>开始日期</span>
+          <input id="startDate" type="date">
+        </label>
+        <button id="todayButton" type="button" class="icon-button" title="回到今天" aria-label="回到今天">◎</button>
+        <button id="exportButton" type="button" class="primary-button">导出记录</button>
+        <button id="resetButton" type="button" class="ghost-button">清空</button>
+      </section>
+
+      <section class="workspace">
+        <article class="panel calendar-panel">
+          <div class="panel-title">
+            <div>
+              <p class="eyebrow">Calendar</p>
+              <h2>28天日历</h2>
+            </div>
+            <div class="legend" aria-label="图例">
+              <span><i class="dot climb"></i>爬坡</span>
+              <span><i class="dot strength"></i>力量</span>
+              <span><i class="dot rest"></i>休息</span>
+              <span><i class="dot done"></i>完成</span>
+            </div>
+          </div>
+          <div class="week-row" aria-hidden="true">
+            <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+          </div>
+          <div id="calendarGrid" class="calendar-grid"></div>
+        </article>
+
+        <article class="panel day-panel">
+          <div class="panel-title">
+            <div>
+              <p id="dayLabel" class="eyebrow">Day 1</p>
+              <h2 id="selectedTitle">今日计划</h2>
+            </div>
+            <span id="trainingBadge" class="badge">爬坡</span>
+          </div>
+
+          <div class="day-switch">
+            <button id="prevDay" type="button" class="icon-button" title="前一天" aria-label="前一天">‹</button>
+            <input id="selectedDate" type="date">
+            <button id="nextDay" type="button" class="icon-button" title="后一天" aria-label="后一天">›</button>
+          </div>
+
+          <div id="taskList" class="task-list"></div>
+
+          <div class="record-box">
+            <h3>每日记录</h3>
+            <div class="record-grid">
+              <label>
+                <span>体重 kg</span>
+                <input id="weightInput" inputmode="decimal" placeholder="例如 68.4">
+              </label>
+              <label>
+                <span>腰围 cm</span>
+                <input id="waistInput" inputmode="decimal" placeholder="例如 82">
+              </label>
+              <label>
+                <span>估算热量 kcal</span>
+                <input id="calorieInput" inputmode="numeric" placeholder="可不填">
+              </label>
+              <label>
+                <span>饥饿感 1-5</span>
+                <input id="hungerInput" inputmode="numeric" placeholder="3">
+              </label>
+            </div>
+            <label class="note-label">
+              <span>备注</span>
+              <textarea id="noteInput" placeholder="例：午餐外卖去掉一半米饭；今天睡眠不足"></textarea>
+            </label>
+          </div>
+
+          <div class="photo-box">
+            <div>
+              <h3>每日热量/饮食照片</h3>
+              <p>上传餐盘、外卖截图或热量记录截图。图片会压缩后保存在本机浏览器。</p>
+            </div>
+            <label class="upload-button">
+              上传照片
+              <input id="photoInput" type="file" accept="image/*">
+            </label>
+            <div id="photoPreview" class="photo-preview"></div>
+            <button id="removePhoto" type="button" class="ghost-button small-button">删除照片</button>
+          </div>
+        </article>
+
+        <article class="panel guide-panel">
+          <div class="panel-title">
+            <div>
+              <p class="eyebrow">Food</p>
+              <h2>便宜上班餐</h2>
+            </div>
+          </div>
+          <div class="guide-list">
+            <section>
+              <h3>早餐</h3>
+              <p>茶叶蛋/水煮蛋、无糖豆浆、纯牛奶、无糖酸奶、燕麦、全麦馒头、玉米、红薯、苹果、黄瓜、番茄。</p>
+            </section>
+            <section>
+              <h3>午餐</h3>
+              <p>食堂或便利店优先：鸡腿去皮、卤牛肉、鱼、虾仁、鸡蛋、豆腐、豆干、青菜、海带、菌菇；米饭半碗到一碗。</p>
+            </section>
+            <section>
+              <h3>晚餐</h3>
+              <p>家里快手：番茄鸡蛋、豆腐青菜汤、凉拌黄瓜、清炒包菜、冷冻虾仁、鸡胸、紫菜蛋花汤；训练日保留半拳主食。</p>
+            </section>
+          </div>
+        </article>
+
+        <article class="panel guide-panel">
+          <div class="panel-title">
+            <div>
+              <p class="eyebrow">Rules</p>
+              <h2>推荐加上的功能</h2>
+            </div>
+          </div>
+          <ul class="rules">
+            <li>体重不要每天纠结，主要看7日平均和腰围变化。</li>
+            <li>照片比热量数字更容易坚持：每餐拍照，晚上统一估算。</li>
+            <li>每周固定一天复盘：完成率低于70%时先减训练强度，不要再砍饮食。</li>
+            <li>睡眠少于6小时、关节痛、头晕或异常气短时，把训练改成休息。</li>
+          </ul>
+        </article>
+      </section>
+    </main>
+
+    <dialog id="exportDialog">
+      <form method="dialog">
+        <div class="dialog-title">
+          <h2>导出记录</h2>
+          <button class="icon-button" value="close" aria-label="关闭" title="关闭">×</button>
+        </div>
+        <textarea id="exportText" readonly></textarea>
+      </form>
+    </dialog>
+
+    <script src="app.js"></script>
+  </body>
+</html>
